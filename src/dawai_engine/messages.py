@@ -88,8 +88,12 @@ def render(f: Finding, strips: dict[str, StripResult], ingredient_names: dict[st
 
 
 def all_clear(n: int) -> dict[str, str]:
-    hi = f"मैंने {n} दवाइयाँ जाँचीं। कोई दवा दो बार नहीं है और कोई एक्सपायर नहीं हुई।"
-    en = f"I checked {n} medicines. None of them repeat, and none have expired."
+    if n == 1:
+        hi = "मैंने 1 दवा जाँची। यह एक्सपायर नहीं हुई है।"
+        en = "I checked 1 medicine. It has not expired."
+    else:
+        hi = f"मैंने {n} दवाइयाँ जाँचीं। कोई दवा दो बार नहीं है और कोई एक्सपायर नहीं हुई।"
+        en = f"I checked {n} medicines. None of them repeat, and none have expired."
     return {"hi": hi, "en": en}
 
 

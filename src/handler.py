@@ -103,11 +103,13 @@ def scan(event, _ctx):
     by_id = {s.strip_id: s for s in strips}
     messages = [render(f, by_id, db.vocab) for f in findings] or [all_clear(len(strips))]
 
-    speech = " ".join(m["hi"] for m in messages)
-    audio = _speak(speech)
-    audio_key = f"audio/{cabinet_id}/{strip_no}.mp3"
-    s3.put_object(Bucket=BUCKET, Key=audio_key, Body=audio["AudioStream"].read(), ContentType="audio/mpeg")
-    audio_url = s3.generate_presigned_url("get_object", Params={"Bucket": BUCKET, "Key": audio_key}, ExpiresIn=3600)
+    # Same findings, spoken in both languages by Kajal (bilingual Hindi / Indian English voice).
+    audio_urls = {}
+    for lang in ("hi", "en"):
+        audio = _speak(" ".join(m[lang] for m in messages), lang)
+        audio_key = f"audio/{cabinet_id}/{strip_no}-{lang}.mp3"
+        s3.put_object(Bucket=BUCKET, Key=audio_key, Body=audio["AudioStream"].read(), ContentType="audio/mpeg")
+        audio_urls[lang] = _signed_get(audio_key)
 
     return _resp(200, {
         "cabinet_id": cabinet_id,
@@ -122,7 +124,8 @@ def scan(event, _ctx):
         "findings": [{"kind": f.kind, "strips": f.strip_ids, "ingredient": f.ingredient,
                       "detail": f.detail} for f in findings],
         "messages": messages,
-        "audio_url": audio_url,
+        "audio_urls": audio_urls,
+        "audio_url": audio_urls["hi"],      # kept for older copies of the page
     })
 
 
@@ -142,11 +145,13 @@ def _signed_get(key: str) -> str:
     return s3.generate_presigned_url("get_object", Params={"Bucket": BUCKET, "Key": key}, ExpiresIn=3600)
 
 
-def _speak(text: str) -> dict:
-    """Hindi speech with Kajal. Uses the pronunciation lexicon when it exists; if it was never
+def _speak(text: str, lang: str = "hi") -> dict:
+    """Speech with Kajal in Hindi ('hi') or Indian English ('en').
+    The pronunciation lexicon is Hindi (hi-IN), so it is only used for Hindi. If it was never
     uploaded (or has not propagated yet), speak without it rather than fail the scan."""
-    args = dict(Text=text, VoiceId=VOICE, Engine="neural", LanguageCode="hi-IN", OutputFormat="mp3")
-    if LEXICON:
+    code = "hi-IN" if lang == "hi" else "en-IN"
+    args = dict(Text=text, VoiceId=VOICE, Engine="neural", LanguageCode=code, OutputFormat="mp3")
+    if LEXICON and lang == "hi":
         try:
             return polly.synthesize_speech(LexiconNames=[LEXICON], **args)
         except polly.exceptions.LexiconNotFoundException:

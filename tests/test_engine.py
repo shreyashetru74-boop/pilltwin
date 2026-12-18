@@ -312,3 +312,9 @@ def test_mineral_ingredient_read_even_when_brand_text_runs_into_it(db):
     # Textract lines are joined, so the brand can sit right before the ingredient name.
     s = analyse_strip("S1", strip("Antacid A", "Calcium Carbonate IP 500 mg"), db)
     assert s.source.startswith("label") and s.keys == {"calcium carbonate"}
+
+
+def test_all_clear_grammar():
+    assert all_clear(1)["en"] == "I checked 1 medicine. It has not expired."
+    assert "1 दवा जाँची" in all_clear(1)["hi"]
+    assert all_clear(3)["en"].startswith("I checked 3 medicines.")

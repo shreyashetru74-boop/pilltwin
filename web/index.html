@@ -92,7 +92,7 @@
 
 <script>
 const APP_NAME = "PillTwin";                 // one place to rename the app
-const API = "PASTE_YOUR_ApiUrl_HERE";           // from `sam deploy` outputs
+const API = "https://95rfv4bw37.execute-api.us-east-1.amazonaws.com";           // from `sam deploy` outputs
 
 const T = {
   hi: { tag: "दवा की हर पट्टी की फ़ोटो लीजिए। मैं बताऊँगी कि एक ही दवा दो बार तो नहीं है, और कोई दवा एक्सपायर तो नहीं हुई।",
@@ -119,7 +119,7 @@ const VERDICT = {
 };
 const RED = new Set(["expired", "duplicate", "hidden_duplicate"]), AMBER = new Set(["possible_duplicate", "check_back", "expiring_soon", "unreadable"]);
 
-let lang = "hi", cabinet = null, last = null, audio = null, manifest = null;
+let lang = "hi", cabinet = null, last = null, audio = null, manifest = null;   // audio: the clip for the current language
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 
@@ -133,7 +133,12 @@ function applyLang() {
   if (manifest) { $("story").textContent = manifest.story[lang]; }
   if (last) render(last);
 }
-$("lang").onclick = () => { lang = lang === "hi" ? "en" : "hi"; applyLang(); };
+$("lang").onclick = () => {
+  lang = lang === "hi" ? "en" : "hi";
+  if (audio) audio.pause();             // stop the old language; "Listen again" plays the new one
+  audio = null;
+  applyLang();
+};
 $("scanBtn").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("photo").click(); } };
 
 async function shrink(blob) {           // 1600px JPEG, upright: Textract boxes then line up with what we show
@@ -159,7 +164,15 @@ function busy(on, text = "") {
   for (const id of ["scanBtn", "sampleBtn"]) $(id).setAttribute("aria-disabled", on ? "true" : (id === "sampleBtn" && !manifest ? "true" : "false"));
   $("status").textContent = text;
 }
-function speak(data) { audio = new Audio(data.audio_url); audio.play().catch(() => {}); }
+function clipFor(data) {                // Hindi or English clip, following the language toggle
+  const url = (data.audio_urls && data.audio_urls[lang]) || data.audio_url;
+  return url ? new Audio(url) : null;
+}
+function speak(data) {
+  if (audio) audio.pause();
+  audio = clipFor(data);
+  if (audio) audio.play().catch(() => {});   // blocked autoplay: the Listen again button covers it
+}
 
 $("photo").onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
@@ -213,7 +226,11 @@ function markHtml(m, i) {                  // Textract BoundingBox is in fractio
          ` aria-label="${esc(m.label)}"><i>${i + 1}</i></div>`;   // numbered badge; the key below the photo names it
 }
 
-$("listen").onclick = () => { if (audio) { audio.currentTime = 0; audio.play(); } };
+$("listen").onclick = () => {
+  if (!last) return;
+  if (!audio) audio = clipFor(last);
+  if (audio) { audio.currentTime = 0; audio.play(); }
+};
 async function resetCabinet() {
   if (cabinet) await fetch(`${API}/cabinet/${cabinet}`, { method: "DELETE" }).catch(() => {});
   cabinet = null; last = null; audio = null;
