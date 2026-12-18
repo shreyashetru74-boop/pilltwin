@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: PillTwin - reads medicine strips and warns, in Hindi, when two brands are the same medicine or a strip has expired.
+
+# Deploy:  sam build --use-container  &&  sam deploy --guided
+# Region: us-east-1 is the safe default (Textract, Polly neural Kajal, all available).
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    CodeUri: src/
+    Timeout: 30
+    Environment:
+      Variables:
+        BUCKET: !Ref PhotoBucket
+        TABLE: !Ref CabinetTable
+        POLLY_VOICE: Kajal
+        POLLY_LEXICON: MedNamesHi      # upload with scripts/put_lexicon.py after deploy
+
+Resources:
+  PhotoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-photos-and-audio-after-a-day   # medicine photos are health information
+            Status: Enabled
+            ExpirationInDays: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, GET]
+            AllowedOrigins: ["*"]
+            AllowedHeaders: ["*"]
+
+  CabinetTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: cabinet_id, AttributeType: S }
+        - { AttributeName: strip_no, AttributeType: N }
+      KeySchema:
+        - { AttributeName: cabinet_id, KeyType: HASH }
+        - { AttributeName: strip_no, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+        AllowHeaders: ["content-type"]
+
+  UploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.upload_url
+      MemorySize: 2048
+      Policies:
+        - S3WritePolicy: { BucketName: !Ref PhotoBucket }
+        - DynamoDBReadPolicy: { TableName: !Ref CabinetTable }
+      Events:
+        Http: { Type: HttpApi, Properties: { ApiId: !Ref Api, Path: /upload-url, Method: POST } }
+
+  ScanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.scan
+      MemorySize: 2048          # more memory = more CPU = faster cold start for the 254k-brand index
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref PhotoBucket }
+        - DynamoDBCrudPolicy: { TableName: !Ref CabinetTable }
+        - Statement:
+            - Effect: Allow
+              Action: [textract:DetectDocumentText, polly:SynthesizeSpeech, polly:GetLexicon]
+              Resource: "*"
+      Events:
+        Http: { Type: HttpApi, Properties: { ApiId: !Ref Api, Path: /scan, Method: POST } }
+        Warm: { Type: HttpApi, Properties: { ApiId: !Ref Api, Path: /warm, Method: GET } }
+
+  DeleteCabinetFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.delete_cabinet
+      MemorySize: 2048
+      Policies:
+        - S3ReadPolicy: { BucketName: !Ref PhotoBucket }
+        - DynamoDBCrudPolicy: { TableName: !Ref CabinetTable }
+      Events:
+        Http: { Type: HttpApi, Properties: { ApiId: !Ref Api, Path: "/cabinet/{id}", Method: DELETE } }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
+  PhotoBucketName:
+    Value: !Ref PhotoBucket

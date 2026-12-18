@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PillTwin</title>
+<style>
+  :root { --ink:#161616; --muted:#555; --bg:#f7f5f0; --card:#fff; --line:#ddd6c8;
+          --red:#b3261e; --red-bg:#fdecea; --amber:#7a4f00; --amber-bg:#fff3d6;
+          --green:#17603a; --green-bg:#e6f4ea; --primary:#14532d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:19px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:620px; margin:0 auto; padding:18px 16px 96px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  h1 { font-size:30px; margin:0; line-height:1.2; }
+  .tag { color:var(--muted); margin:4px 0 14px; font-size:17px; }
+  .lang { flex:none; font:inherit; font-size:15px; border:1px solid var(--line); background:var(--card); border-radius:999px; padding:6px 14px; cursor:pointer; }
+  .safety { display:inline-flex; gap:8px; align-items:center; font-size:15px; font-weight:600; color:var(--green);
+            background:var(--green-bg); border:1px solid #b7dcc3; border-radius:999px; padding:5px 12px; margin-bottom:16px; }
+  .actions { display:grid; grid-template-columns:1fr; gap:10px; }
+  @media (min-width:520px) { .actions { grid-template-columns:3fr 2fr; } }
+  .btn { display:flex; align-items:center; justify-content:center; gap:8px; min-height:64px; padding:14px; font:inherit;
+         font-size:20px; font-weight:700; border-radius:14px; cursor:pointer; text-align:center; }
+  .btn.primary { color:#fff; background:var(--primary); border:0; }
+  .btn.secondary { color:var(--primary); background:var(--card); border:2px solid var(--primary); font-size:17px; }
+  .btn[aria-disabled="true"] { opacity:.55; pointer-events:none; }
+  .btn:focus-visible, .lang:focus-visible { outline:3px solid #1d4ed8; outline-offset:2px; }
+  .story { font-size:16px; color:var(--muted); margin:10px 2px 0; }
+  .status { margin:14px 0 0; font-size:17px; color:var(--muted); min-height:1.5em; }
+  .verdict { border-radius:16px; padding:16px 18px; margin:18px 0 10px; border:2px solid; }
+  .verdict .hi { font-size:24px; font-weight:800; margin:0; }
+  .verdict .en { font-size:17px; margin:2px 0 0; }
+  .v-red { background:var(--red-bg); color:var(--red); border-color:var(--red); }
+  .v-amber { background:var(--amber-bg); color:var(--amber); border-color:#e0b354; }
+  .v-green { background:var(--green-bg); color:var(--green); border-color:#8cc8a2; }
+  .msg { border-radius:12px; padding:12px 14px; margin:8px 0; border-left:6px solid; background:var(--card); }
+  .msg p { margin:0; } .msg .sub { font-size:16px; color:var(--muted); margin-top:4px; }
+  .k-expired, .k-duplicate, .k-hidden_duplicate { border-color:var(--red); }
+  .k-possible_duplicate, .k-check_back, .k-expiring_soon, .k-unreadable { border-color:#e0b354; }
+  .k-same_medicine_twice, .k-clear { border-color:#8cc8a2; }
+  .listen { margin:6px 0 0; }
+  h2 { font-size:18px; margin:26px 0 8px; color:var(--muted); font-weight:600; }
+  .strip { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin:10px 0; }
+  .strip b { font-size:20px; }
+  .strip .meta { font-size:15px; color:var(--muted); }
+  .photo { position:relative; margin-top:10px; border-radius:10px; overflow:hidden; background:#eee; }
+  .photo img { display:block; width:100%; height:auto; }
+  .mark { position:absolute; border:3px solid var(--green); border-radius:4px; background:rgba(23,96,58,.08); }
+  .mark.alert { border-color:var(--red); background:rgba(179,38,30,.10); box-shadow:0 0 0 2px rgba(255,255,255,.75); }
+  .mark i, .key i { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; font:700 13px/1 system-ui;
+                    color:#fff; background:var(--green); font-style:normal; }
+  .mark i { position:absolute; right:-11px; top:-11px; box-shadow:0 0 0 2px #fff; }
+  .mark.alert i, .key .alert i { background:var(--red); }
+  .key { list-style:none; margin:8px 0 0; padding:0; font-size:15px; }
+  .key li { display:flex; align-items:center; gap:8px; margin:4px 0; }
+  .key .alert { color:var(--red); font-weight:700; }
+  .reset { margin-top:20px; font:inherit; font-size:16px; background:none; border:0; color:var(--muted); text-decoration:underline; cursor:pointer; }
+  .note { color:var(--muted); font-size:15px; margin-top:26px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="appName"></h1>
+      <p class="tag" id="tag"></p>
+    </div>
+    <button class="lang" id="lang"></button>
+  </header>
+  <div class="safety" id="safety"></div>
+
+  <div class="actions">
+    <label class="btn primary" id="scanBtn" tabindex="0">
+      <span id="scanLabel"></span>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <button class="btn secondary" id="sampleBtn" aria-disabled="true"></button>
+  </div>
+  <p class="story" id="story" hidden></p>
+  <p class="status" id="status" aria-live="polite"></p>
+
+  <section id="result" hidden>
+    <div class="verdict" id="verdict"><p class="hi" id="vHi"></p><p class="en" id="vEn"></p></div>
+    <div id="messages"></div>
+    <button class="btn secondary listen" id="listen"></button>
+    <h2 id="listTitle"></h2>
+    <div id="strips"></div>
+    <button class="reset" id="reset"></button>
+  </section>
+  <p class="note" id="note"></p>
+</main>
+
+<script>
+const APP_NAME = "PillTwin";                 // one place to rename the app
+const API = "PASTE_YOUR_ApiUrl_HERE";           // from `sam deploy` outputs
+
+const T = {
+  hi: { tag: "दवा की हर पट्टी की फ़ोटो लीजिए। मैं बताऊँगी कि एक ही दवा दो बार तो नहीं है, और कोई दवा एक्सपायर तो नहीं हुई।",
+        safety: "🛡️ खुराक की सलाह कभी नहीं देता: सुरक्षा नियम से तय",
+        scan: "📷 पट्टी की फ़ोटो लीजिए", sample: "सर्दी-ज़ुकाम की नमूना पट्टियाँ आज़माइए",
+        reading: "पढ़ रही हूँ…", sampleProgress: (i, n) => `नमूना ${i} / ${n} पढ़ रही हूँ…`,
+        list: "जाँची गई दवाइयाँ", reset: "नई शुरुआत करें", listen: "🔊 फिर से सुनिए",
+        exp: "एक्सपायरी", fromLabel: "पट्टी पर छपी जानकारी से", fromBrand: "दवा के नाम से",
+        note: "यह ऐप सिर्फ़ पट्टी पर छपी जानकारी पढ़ता है। दवा कितनी और कब लेनी है, यह डॉक्टर या फार्मासिस्ट से पूछिए।",
+        error: "फ़ोटो नहीं पढ़ पाई। कृपया दोबारा कोशिश कीजिए।", noSamples: "नमूना फ़ोटो अभी जोड़ी नहीं गईं।", other: "English" },
+  en: { tag: "Photograph every medicine strip. I'll tell you if the same medicine appears twice, or if anything has expired.",
+        safety: "🛡️ Never gives dosage advice: enforced by a safety rule",
+        scan: "📷 Photograph a strip", sample: "Try sample winter cold & flu strips",
+        reading: "Reading…", sampleProgress: (i, n) => `Reading sample ${i} of ${n}…`,
+        list: "Medicines checked", reset: "Start over", listen: "🔊 Listen again",
+        exp: "Expiry", fromLabel: "from the printed label", fromBrand: "from the brand name",
+        note: "This app only reads what is printed on the strip. Ask your doctor or pharmacist how much to take and when.",
+        error: "Could not read the photo. Please try again.", noSamples: "Sample photos have not been added yet.", other: "हिंदी" },
+};
+const VERDICT = {
+  red:   { hi: n => `ध्यान दीजिए: ${n} ज़रूरी बात`, en: n => `Attention: ${n} problem${n > 1 ? "s" : ""} found` },
+  amber: { hi: () => "कृपया जाँच लीजिए", en: () => "Please check" },
+  green: { hi: () => "✓ सब ठीक है", en: () => "✓ All clear" },
+};
+const RED = new Set(["expired", "duplicate", "hidden_duplicate"]), AMBER = new Set(["possible_duplicate", "check_back", "expiring_soon", "unreadable"]);
+
+let lang = "hi", cabinet = null, last = null, audio = null, manifest = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+function applyLang() {
+  const t = T[lang];
+  document.documentElement.lang = lang; document.title = APP_NAME;
+  $("appName").textContent = APP_NAME; $("tag").textContent = t.tag; $("safety").textContent = t.safety;
+  $("scanLabel").textContent = t.scan; $("sampleBtn").textContent = t.sample; $("lang").textContent = t.other;
+  $("listen").textContent = t.listen; $("listTitle").textContent = t.list; $("reset").textContent = t.reset;
+  $("note").textContent = t.note;
+  if (manifest) { $("story").textContent = manifest.story[lang]; }
+  if (last) render(last);
+}
+$("lang").onclick = () => { lang = lang === "hi" ? "en" : "hi"; applyLang(); };
+$("scanBtn").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("photo").click(); } };
+
+async function shrink(blob) {           // 1600px JPEG, upright: Textract boxes then line up with what we show
+  const img = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * s), height: Math.round(img.height * s) });
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function post(path, body) {
+  const r = await fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function scanBlob(blob) {          // the real pipeline: S3 upload, then Textract + engine + Polly
+  const up = await post("/upload-url", { cabinet_id: cabinet });
+  cabinet = up.cabinet_id;
+  const put = await fetch(up.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: await shrink(blob) });
+  if (!put.ok) throw new Error("upload failed");
+  return post("/scan", { cabinet_id: cabinet, s3_key: up.s3_key });
+}
+function busy(on, text = "") {
+  for (const id of ["scanBtn", "sampleBtn"]) $(id).setAttribute("aria-disabled", on ? "true" : (id === "sampleBtn" && !manifest ? "true" : "false"));
+  $("status").textContent = text;
+}
+function speak(data) { audio = new Audio(data.audio_url); audio.play().catch(() => {}); }
+
+$("photo").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  busy(true, T[lang].reading);
+  try { last = await scanBlob(file); render(last); speak(last); busy(false); }
+  catch (err) { console.error(err); busy(false, T[lang].error); }
+  finally { e.target.value = ""; }
+};
+
+$("sampleBtn").onclick = async () => {
+  if (!manifest) return;
+  await resetCabinet();
+  $("story").hidden = false;
+  try {
+    for (const [i, s] of manifest.strips.entries()) {
+      busy(true, T[lang].sampleProgress(i + 1, manifest.strips.length));
+      const res = await fetch(`samples/${s.file}`);
+      if (!res.ok) throw new Error(`missing samples/${s.file}`);
+      last = await scanBlob(await res.blob());
+      render(last);
+    }
+    speak(last); busy(false);
+  } catch (err) { console.error(err); busy(false, T[lang].noSamples); }
+};
+
+function render(data) {
+  const t = T[lang], kinds = data.findings.map(f => f.kind);
+  const nRed = kinds.filter(k => RED.has(k)).length;
+  const level = nRed ? "red" : kinds.some(k => AMBER.has(k)) ? "amber" : "green";
+  $("verdict").className = `verdict v-${level}`;
+  $("vHi").textContent = VERDICT[level].hi(nRed); $("vEn").textContent = VERDICT[level].en(nRed);
+
+  const msgKinds = kinds.length ? kinds : ["clear"];
+  const other = lang === "hi" ? "en" : "hi";
+  $("messages").innerHTML = data.messages.map((m, i) =>
+    `<div class="msg k-${msgKinds[i]}"><p>${esc(m[lang])}</p><p class="sub">${esc(m[other])}</p></div>`).join("");
+
+  $("strips").innerHTML = data.strips.map(s => `
+    <div class="strip">
+      <b>${esc(s.name)}</b>
+      <div class="meta">${s.ingredients.map(i => esc(`${i.name} ${i.strength}`)).join(" + ") || "—"}</div>
+      <div class="meta">${s.expiry ? `${t.exp}: ${s.expiry} · ` : ""}${s.source.startsWith("label") ? t.fromLabel : t.fromBrand}</div>
+      ${s.image_url ? `<div class="photo"><img src="${esc(s.image_url)}" alt="${esc(s.name)}">${(s.marks || []).map(markHtml).join("")}</div>
+        <ol class="key">${(s.marks || []).map((m, i) => `<li class="${m.alert ? "alert" : ""}"><i>${i + 1}</i>${m.alert ? "⚠ " : ""}${esc(m.label)}</li>`).join("")}</ol>` : ""}
+    </div>`).join("");
+  $("result").hidden = false;
+}
+function markHtml(m, i) {                  // Textract BoundingBox is in fractions of the photo, so % positions scale with it
+  const [l, tp, w, h] = m.box.map(v => (v * 100).toFixed(2));
+  return `<div class="mark${m.alert ? " alert" : ""}" style="left:${l}%;top:${tp}%;width:${w}%;height:${h}%"` +
+         ` aria-label="${esc(m.label)}"><i>${i + 1}</i></div>`;   // numbered badge; the key below the photo names it
+}
+
+$("listen").onclick = () => { if (audio) { audio.currentTime = 0; audio.play(); } };
+async function resetCabinet() {
+  if (cabinet) await fetch(`${API}/cabinet/${cabinet}`, { method: "DELETE" }).catch(() => {});
+  cabinet = null; last = null; audio = null;
+  $("result").hidden = true; $("story").hidden = true; $("status").textContent = "";
+}
+$("reset").onclick = resetCabinet;
+
+fetch("samples/manifest.json").then(r => r.ok ? r.json() : null).then(m => {
+  manifest = m; if (m) { $("sampleBtn").setAttribute("aria-disabled", "false"); applyLang(); }
+}).catch(() => {});
+fetch(API + "/warm").catch(() => {});       // load the medicine index while the user picks up the first strip
+applyLang();
+</script>
+</body>
+</html>

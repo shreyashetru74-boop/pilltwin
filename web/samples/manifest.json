@@ -1,0 +1,13 @@
+{
+  "title": { "hi": "सर्दी-ज़ुकाम वाली दवा की मेज़", "en": "A winter cold-and-flu medicine table" },
+  "story": {
+    "hi": "दिसंबर है। पापा को सर्दी-बुख़ार है। एक डॉक्टर ने Dolo लिखी, दूसरे ने Combiflam, और घर में Crocin पहले से रखी है।",
+    "en": "It's December. Papa has a cold and fever. One doctor wrote Dolo, another wrote Combiflam, and there's Crocin already at home."
+  },
+  "strips": [
+    { "file": "01-dolo-650.jpg",   "caption": "Dolo 650" },
+    { "file": "02-combiflam.jpg",  "caption": "Combiflam" },
+    { "file": "03-crocin-650.jpg", "caption": "Crocin 650" },
+    { "file": "04-expired.jpg",    "caption": "An old strip from the cupboard" }
+  ]
+}
